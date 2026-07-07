@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>タイポグラフィスケール計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+<div class="max-w-5xl mx-auto px-4 py-6">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">🔤 タイポグラフィスケール計算機</h1>
+    <p class="text-gray-500 text-sm mt-1">ベースサイズとスケール比率から完全なフォントサイズ体系を生成します。</p>
+  </div>
+
+  <!-- Controls -->
+  <div class="bg-white rounded-xl shadow-sm border p-5 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">ベースサイズ (px)</label>
+        <input id="baseSize" type="number" value="16" min="8" max="24" step="1"
+          class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 outline-none"
+          oninput="calculate()">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">スケール比率</label>
+        <select id="ratioSelect" onchange="setRatio()" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 outline-none">
+          <option value="1.067">Minor Second (1.067)</option>
+          <option value="1.125">Major Second (1.125)</option>
+          <option value="1.200" selected>Minor Third (1.200)</option>
+          <option value="1.250">Major Third (1.250)</option>
+          <option value="1.333">Perfect Fourth (1.333)</option>
+          <option value="1.414">Augmented Fourth (1.414)</option>
+          <option value="1.500">Perfect Fifth (1.500)</option>
+          <option value="1.618">Golden Ratio (1.618)</option>
+          <option value="custom">カスタム</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">カスタム比率</label>
+        <input id="customRatio" type="number" value="1.200" min="1.01" max="3" step="0.001"
+          class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 outline-none"
+          oninput="calculate()">
+      </div>
+    </div>
+    <div class="mt-3 flex items-center gap-4 flex-wrap">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">プレビューフォント</label>
+        <select id="fontSelect" onchange="updateFont()" class="border rounded-lg px-3 py-2 text-sm outline-none">
+          <option value="serif">Serif</option>
+          <option value="sans-serif" selected>Sans-serif</option>
+          <option value="monospace">Monospace</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">プレビューテキスト</label>
+        <input id="previewText" type="text" value="日本語 Typography Aa" class="border rounded-lg px-3 py-2 text-sm outline-none w-52" oninput="renderScale()">
+      </div>
+    </div>
+  </div>
+
+  <!-- Scale preview -->
+  <div class="bg-white rounded-xl shadow-sm border p-5 mb-6 overflow-x-auto">
+    <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">スケールプレビュー</h2>
+    <div id="scalePreview" class="space-y-3"></div>
+  </div>
+
+  <!-- Output tabs -->
+  <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+    <div class="flex border-b">
+      <button onclick="showTab('css')" id="tab-css" class="flex-1 py-3 text-sm font-medium text-indigo-600 border-b-2 border-indigo-600">CSS変数</button>
+      <button onclick="showTab('tailwind')" id="tab-tailwind" class="flex-1 py-3 text-sm font-medium text-gray-500">Tailwindコンフィグ</button>
+      <button onclick="showTab('rem')" id="tab-rem" class="flex-1 py-3 text-sm font-medium text-gray-500">rem表</button>
+    </div>
+    <div class="p-4">
+      <div id="panel-css">
+        <div class="flex justify-end mb-2">
+          <button onclick="copyOutput('cssOutput')" class="bg-indigo-600 text-white px-3 py-1 rounded text-xs hover:bg-indigo-700">コピー</button>
+        </div>
+        <pre id="cssOutput" class="bg-gray-900 text-green-300 text-xs rounded-lg p-4 overflow-x-auto leading-5"></pre>
+      </div>
+      <div id="panel-tailwind" class="hidden">
+        <div class="flex justify-end mb-2">
+          <button onclick="copyOutput('twOutput')" class="bg-indigo-600 text-white px-3 py-1 rounded text-xs hover:bg-indigo-700">コピー</button>
+        </div>
+        <pre id="twOutput" class="bg-gray-900 text-green-300 text-xs rounded-lg p-4 overflow-x-auto leading-5"></pre>
+      </div>
+      <div id="panel-rem" class="hidden">
+        <table class="w-full text-sm" id="remTable">
+          <thead><tr class="text-left text-gray-500 border-b text-xs">
+            <th class="py-2">ラベル</th><th class="py-2">px</th><th class="py-2">rem</th><th class="py-2">em</th><th class="py-2">pt</th>
+          </tr></thead>
+          <tbody id="remTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden fixed bottom-4 right-4 bg-gray-900 text-white text-sm px-4 py-2 rounded-lg">コピーしました！</div>
+
+<script>
+const LABELS = ['xs','sm','base','md','lg','xl','2xl','3xl','4xl','5xl','6xl'];
+const STEPS  = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+let scale = [];
+
+function getBase() { return parseFloat(document.getElementById('baseSize').value) || 16; }
+function getRatio() { return parseFloat(document.getElementById('customRatio').value) || 1.2; }
+
+function setRatio() {
+  const v = document.getElementById('ratioSelect').value;
+  if (v !== 'custom') {
+    document.getElementById('customRatio').value = v;
+  }
+  calculate();
+}
+
+function calculate() {
+  const base = getBase();
+  const ratio = getRatio();
+  scale = STEPS.map((step, i) => {
+    const px = Math.round(base * Math.pow(ratio, step) * 100) / 100;
+    return { label: LABELS[i], px, rem: Math.round(px / 16 * 1000) / 1000, step };
+  });
+  renderScale();
+  renderCSS();
+  renderTW();
+  renderRem();
+}
+
+function renderScale() {
+  const preview = document.getElementById('previewText').value || 'Aa 日本語 Typography';
+  const font = document.getElementById('fontSelect').value;
+  document.getElementById('scalePreview').innerHTML = [...scale].reverse().map(s => `
+    <div class="flex items-baseline gap-4 group hover:bg-gray-50 px-2 py-1 rounded">
+      <span class="text-xs text-gray-400 w-10 flex-shrink-0 font-mono">${s.label}</span>
+      <span class="text-xs text-gray-300 w-16 flex-shrink-0 font-mono">${s.px}px</span>
+      <span style="font-size:${s.px}px; font-family:${font}; line-height:1.2;" class="text-gray-800 truncate">${preview}</span>
+    </div>`).join('');
+}
+
+function renderCSS() {
+  const css = ':root {\n' + scale.map(s =>
+    `  --text-${s.label}: ${s.rem}rem; /* ${s.px}px */`
+  ).join('\n') + '\n}';
+  document.getElementById('cssOutput').textContent = css;
+}
+
+function renderTW() {
+  const entries = scale.map(s => `    '${s.label}': ['${s.rem}rem', { lineHeight: '1.5' }],`).join('\n');
+  const tw = `// tailwind.config.js\nmodule.exports = {\n  theme: {\n    extend: {\n      fontSize: {\n${entries}\n      },\n    },\n  },\n};`;
+  document.getElementById('twOutput').textContent = tw;
+}
+
+function renderRem() {
+  document.getElementById('remTableBody').innerHTML = [...scale].reverse().map(s => `
+    <tr class="border-b border-gray-100 hover:bg-gray-50">
+      <td class="py-2 font-mono text-indigo-600">${s.label}</td>
+      <td class="py-2 font-mono">${s.px}</td>
+      <td class="py-2 font-mono">${s.rem}</td>
+      <td class="py-2 font-mono">${Math.round(s.px / getBase() * 1000)/1000}</td>
+      <td class="py-2 font-mono">${Math.round(s.px * 0.75 * 100)/100}</td>
+    </tr>`).join('');
+}
+
+function showTab(name) {
+  ['css','tailwind','rem'].forEach(t => {
+    document.getElementById('panel-' + t).classList.toggle('hidden', t !== name);
+    const btn = document.getElementById('tab-' + t);
+    if (t === name) {
+      btn.className = 'flex-1 py-3 text-sm font-medium text-indigo-600 border-b-2 border-indigo-600';
+    } else {
+      btn.className = 'flex-1 py-3 text-sm font-medium text-gray-500';
+    }
+  });
+}
+
+function updateFont() { renderScale(); }
+
+function copyOutput(id) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(text);
+  const t = document.getElementById('toast');
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 1500);
+}
+
+calculate();
+</script>
+</body>
+</html>
